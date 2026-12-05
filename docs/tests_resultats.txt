@@ -1,3 +1,15 @@
+V2.2.0 — Vérifications de publication du 5 décembre 2026
+
+- Moteur Python identique au fichier validé fourni. Syntaxe compatible Python 3.9 contrôlée.
+- Matrice blanche 2026–2027 : 365 dates et 23 725 valeurs comparées au classeur officiel RTE, puis chargées par le moteur.
+- Simulation sur six horizons : couleur officielle prioritaire, signal PP horodaté, propagation de plusieurs seuils selon le stock, somme des probabilités égale à 1 lorsque le triplet est complet.
+- Fenêtre Tempo incomplète simulée : blanc et bleu indisponibles, rouge toujours calculable dans ce cas.
+- Vue Sections et exemples HA : YAML analysé, JavaScript des jauges contrôlé et 18 entités de probabilités concordantes.
+- La simulation utilise des données fictives. Ces vérifications ne mesurent pas la calibration et ne rejouent pas les appels API sur Home Assistant.
+
+Rapport V2.1.0 conservé ci-dessous
+=================================
+
 test_args (test_tempo_v2.V2.test_args) ... ok
 test_build_calendar_end (test_tempo_v2.V2.test_build_calendar_end) ... ok
 test_build_mock_network (test_tempo_v2.V2.test_build_mock_network) ... ok

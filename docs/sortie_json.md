@@ -1,15 +1,15 @@
-# Format de sortie JSON — V2.1.0
+# Format de sortie JSON — V2.2.0
 
 [Retour au README](../README.md) · [Fonctionnement](fonctionnement.md)
 
-Le programme écrit un objet JSON sur stdout. Home Assistant expose les blocs `J+1` à `J+6` comme attributs du capteur `sensor.tempo_prevision_simple`. Un exemple de sortie réelle du 27 novembre 2026, 13h04, est disponible dans [examples/sortie_json_v2.1.0.json](../examples/sortie_json_v2.1.0.json). Ce n'est pas une prévision actuelle.
+Le programme écrit un objet JSON sur stdout. Home Assistant expose les blocs `J+1` à `J+6` comme attributs de `sensor.tempo_prevision_simple`. [L’exemple simulé V2.2.0](../examples/sortie_json_v2.2.0.json) montre les champs calculés, les couleurs connues et les scénarios de stock.
 
 ## Métadonnées globales
 
 | Champ | Type | Description |
 |---|---|---|
 | `generated_at` | string ISO 8601 | Heure de référence du calcul, avec fuseau Paris. |
-| `version` | string | `2.1.0` pour cette version. |
+| `version` | string | `2.2.0` pour cette version. |
 | `J+1` … `J+6` | object ou null | Journées à venir ; null en cas d'erreur fatale. |
 | `diagnostics` | object | Diagnostics globaux (peut être absent en cas d'erreur fatale). |
 | `error` | string ou null | Erreur fatale ; null ne garantit pas la complétude de la prévision. |
@@ -56,6 +56,9 @@ Les nombres sont des fractions : `0.481` correspond à 48,1 %. Les capteurs de l
 | Champ | Type | Description |
 |---|---|---|
 | `pp_status` | string | `PP`, `NON_PP`, `PENDING` (pas de signal connu), `UNAVAILABLE` (signal non accessible). |
+| `pp_updated_at` | string ISO 8601/null | Dernière mise à jour du signal selon RTE, en heure de Paris. |
+| `pp_signal_official` | boolean/null | Valeur du dernier signal disponible, true pour PP, false pour NON_PP. |
+| `tempo_official` | string/null | Couleur Tempo publiée ou issue de l’argument HA accepté par le moteur. |
 | `pp_source` | string | Source du stock initial PP : `PP_history`, `Tempo_proxy`, `outside_PP_season`. |
 | `pp_probability` | number/null | Probabilité agrégée du signal PP ; peut différer du rouge Tempo, notamment si un PP tardif est possible. |
 | `pp_thresholds` | array | Scénarios de seuils avant affectation de la journée. |
@@ -73,7 +76,7 @@ Chaque entrée de `pp_thresholds` contient :
 | `reason` | Motif du scénario : par exemple `BELLMAN_CALCULATED_THRESHOLD`, `CALENDAR_BLOCK`, `MONTHLY_CAP`, `RESERVED_PP_CAP`, `MATRIX_MISSING`, `PP_OFFICIAL`, `TEMPO_RED_PP_PROXY`, `TEMPO_NON_RED_PP_PROXY`, ou motif de blocage/forçage du CSV. |
 | `crosses_j1`, `crosses_j2` | Boolean ou null ; comparaison stricte de la pointe et du seuil, avant les éventuels overrides. |
 
-La jauge affiche la pointe et les seuils finis distincts. Pour plusieurs seuils, l'approche est une plage `100 × pointe / seuil_max` à `100 × pointe / seuil_min`. Il s'agit d'un ratio de puissance, pas d'une probabilité. Les poids ne sont pas matérialisés par l'épaisseur des traits. La jauge est masquée pour une couleur officielle, un PP déjà connu, un tirage contraint ou une pointe absente, selon les conditions de la carte.
+La jauge orange affiche la pointe PP et les seuils J-1 strictement positifs et finis. Elle est masquée notamment lorsqu’un signal PP/non-PP ou une couleur Tempo est déjà connu. Les traits indiquent des valeurs de puissance en GW.
 
 ## Stocks
 
@@ -83,21 +86,26 @@ La jauge affiche la pointe et les seuils finis distincts. Pour plusieurs seuils,
 | `expected_remaining` | Objet `rouge`, `blanc`, `bleu` : espérances des stocks après le jour, non nécessairement entières. |
 | `stock_uncertain` | Boolean : une prévision antérieure a nécessité une propagation avec données manquantes ; false ne signifie pas que le stock futur est certain. |
 
-## Modèle blanc et météo thermique
+## Seuils blancs et météo thermique
 
 | Champ | Description |
 |---|---|
-| `z`, `z_raw` | Indice normalisé interne, identique dans cette version ; number/null. |
-| `z_source` | `annual_forecast`, `fallback_std` ou null. |
-| `T_nat`, `T_norm` | Température nationale estimée et normale (°C) ; number/null. |
-| `delta_T` | Écart `T_nat - T_norm` en °C ; number/null. |
-| `meteo_bias` | Amplitude non signée du biais thermique (0, 0.03, 0.06, 0.09 ou null) ; ne mesure pas nécessairement le déplacement final après contraintes. |
-| `white_bellman_bonus` | Masse de probabilité blanche supplémentaire due au bonus expérimental, agrégée sur les branches ; number/null. |
-| `white_bellman_bonus_conditional` | Bonus conditionnel à la masse non rouge calculée ; number/null. |
-| `red_deadline_pressure` | Champ hérité de V1, toujours null en V2.1.0. |
-| `z_debug` | Facultatif (`ENABLE_DEBUG=True`) : `annual_days_count`, `states` (nombre d'états après propagation). |
+| `white_model` | `RTE_MATRIX` dans cette version. |
+| `white_thresholds` | Scénarios de seuils blancs conditionnels aux branches non rouges. Tableau vide notamment pour une couleur officielle ou un rouge certain. |
+| `white_probability_conditional` | Probabilité blanche conditionnelle à l’absence de rouge, si calculable. |
+| `T_nat`, `T_norm`, `delta_T` | Température nationale estimée, normale et écart en °C, si disponibles. |
+| `z`, `z_raw`, `z_source`, `meteo_bias`, `white_bellman_bonus`, `white_bellman_bonus_conditional`, `red_deadline_pressure` | Champs hérités toujours à `null`. |
+| `z_debug` | Facultatif avec `ENABLE_DEBUG=True`. Contient `states`, le nombre d’états après propagation. |
 
-Les anciens champs de debug détaillé et sources ENR de V1 ne sont plus présents. Le Z n'a plus de rôle direct dans le calcul du rouge.
+| Champ de `white_thresholds[]` | Description |
+|---|---|
+| `stock_red_white` | Somme des stocks rouges et blancs avant la journée. |
+| `threshold_mw` | Puissance en MW, `0` pour une branche forcée, `"Infinity"` pour une branche interdite ou `null` si inconnue. |
+| `reason` | `WHITE_RTE_THRESHOLD`, `WHITE_IMPOSSIBLE`, `WHITE_VIDAGE`, `WHITE_SUNDAY`, `WHITE_QUOTA_EXHAUSTED`, `WHITE_BLUE_STOCK_EXHAUSTED`, `WHITE_STOCK_INVALID` ou `WHITE_MATRIX_MISSING`. |
+| `weight` | Poids du scénario rapporté à la masse non rouge. |
+| `p_white_conditional` | Probabilité blanche dans le scénario non rouge, entre 0 et 1 ou `null`. |
+
+La jauge cyan utilise `c_net_tempo_mw` et les seuils blancs strictement positifs et finis. Elle exige une moyenne 06h–06h disponible.
 
 ## Qualité des données
 
@@ -114,13 +122,13 @@ Les anciens champs de debug détaillé et sources ENR de V1 ne sont plus présen
 | `matched_hours` | Heures résiduelles retenues pour le calcul civil ; 0 si le profil civil est incomplet. |
 | `expected_hours` | Heures attendues sur la journée civile (23, 24 ou 25). |
 | `tempo_hours`, `tempo_expected_hours` | Heures disponibles/attendues pour la fenêtre 06h–06h. |
-| `white_net_source` | `06h-06h`, `calendar_day_fallback`, `missing`. |
+| `white_net_source` | `06h-06h` ou `missing`. |
 | `probabilities_calibrated` | false dans cette version. |
 | `notes` | Liste des avertissements propres à la journée. |
 
 ## Diagnostics globaux
 
-`diagnostics.warnings` est une liste de messages (timeouts, matrices invalides, stocks incohérents, etc.). `matrices_loaded` liste les matrices valides chargées, par exemple `2627_j1`, `2627_j2` ; en dehors de la saison PP, cette liste peut être vide. `probabilities_calibrated` est false. `enr_model` décrit l'activation, les nombres de points terrestres et maritimes, `capacity_mw`, `weather_hours_by_component` (couverture totale de la requête météo, pas seulement six jours) et `calibrated` (false).
+`diagnostics.warnings` est une liste de messages (timeouts, matrices invalides, stocks incohérents, etc.). `matrices_loaded` liste les matrices valides chargées, par exemple `2627_j1`, `2627_j2` ; en dehors de la saison PP, cette liste peut être vide. `white_matrices_loaded` liste les saisons blanches valides chargées, par exemple `2627`. Les deux listes peuvent être vides lorsque les contraintes ou annonces suffisent sans lire les fichiers. `probabilities_calibrated` est false. `enr_model` décrit l'activation, les nombres de points terrestres et maritimes, `capacity_mw`, `weather_hours_by_component` (couverture totale de la requête météo, pas seulement six jours) et `calibrated` (false).
 
 `tempo_stock_source` indique `Tempo_history`, `HA_end_today`, `HA_tomorrow_already_planned`, `HA_today_included` ou `HA_unverified`. `tempo_stock_at_end_today` contient les trois stocks réconciliés avant le lendemain.
 

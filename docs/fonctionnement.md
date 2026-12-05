@@ -1,4 +1,4 @@
-# Fonctionnement de Météo Tempo — V2.1.0
+# Fonctionnement de Météo Tempo — V2.2.0
 
 [Retour au README](../README.md) · [Format JSON](sortie_json.md)
 
@@ -15,7 +15,7 @@ flowchart TD
     D --> E[Pointe 00h-24h]
     D --> F[Moyenne 06h-06h]
     E --> G[Matrices Bellman et signaux PP]
-    F --> H[Modèle blanc conditionnel]
+    F --> H[Seuils RTE des blancs]
     S[Stocks et calendrier Tempo] --> G
     S --> H
     G --> I[Scénarios probabilistes de stock]
@@ -32,7 +32,6 @@ Les appels RTE utilisent OAuth. Les endpoints réellement utilisés sont :
 |---|---|---|
 | Consumption | `consumption/v1/short_term` | Consommation à court terme |
 | Consumption | `consumption/v1/weekly_forecasts` | Prévisions de semaine |
-| Consumption | `consumption/v1/annual_forecasts` | Référence de normalisation des blancs |
 | Generation Forecast | `generation_forecast/v3/forecasts` | Production nationale, types D-1,D-2,D-3 |
 | Tempo Like Supply Contract | `tempo_like_supply_contract/v1/tempo_like_calendars` | Calendrier officiel et stock |
 | Signal V2 | `signal/v2/signals` | Historique et annonces PP |
@@ -43,9 +42,9 @@ La consommation résiduelle est calculée heure par heure :
 
 `C_res(h) = C(h) - E_onshore(h) - E_offshore(h) - PV(h)`.
 
-Le maximum horaire de cette série sur la journée civile sert au PP ; la moyenne de 06h à 06h du lendemain sert de base au blanc. En l'absence de fenêtre complète 06h–06h, le moteur utilise la moyenne civile lorsqu'elle est disponible. Le calcul nécessite des séries complètes pour la pointe et la moyenne civile ; une heure manquante ne devient pas un zéro fictif. La production et la consommation journalières affichées en MW sont des moyennes de puissance, pas des énergies en MWh.
+Le maximum horaire de cette série sur la journée civile sert au PP ; la moyenne de 06h à 06h du lendemain sert de base au blanc. Une fenêtre 06h–06h incomplète laisse la moyenne Tempo indisponible et seules les contraintes certaines peuvent trancher le blanc dans ce cas. Le calcul nécessite des séries complètes pour la pointe et la moyenne civile ; une heure manquante ne devient pas un zéro fictif. La production et la consommation journalières affichées en MW sont des moyennes de puissance, pas des énergies en MWh.
 
-## 3. Le nouveau modèle des rouges
+## 3. Modèle des rouges
 
 ### Les matrices officielles
 
@@ -77,7 +76,7 @@ L'écart type `sigma` est le maximum de 1 000 MW et de la pointe multipliée par
 
 Le calendrier Tempo publié prime sur toutes les estimations. La couleur du lendemain fournie par HA peut compléter le calendrier après 10h30 si celui-ci ne l'a pas encore renseignée. Un signal PP publié est pris en compte avant la couleur officielle. Un signal tardif (mise à jour à partir de 10h30 J-1, traitement spécifique de la période transitoire jusqu'à novembre 2027 dans le code) n'est pas assimilé automatiquement à un rouge confirmé. Le modèle ne prédit pas indépendamment les événements EcoWatt exceptionnels.
 
-L'absence de signal ne signifie pas NON_PP. Le stock PP est suivi séparément du stock Tempo lorsqu'un historique PP complet est disponible ; sinon, le stock rouge Tempo sert de proxy, avec avertissement.
+Le moteur retient la dernière mise à jour connue d’un signal pour chaque jour et l’expose dans `pp_updated_at`, en heure de Paris. Les mises à jour postérieures à l’heure du calcul sont écartées. Sans signal connu, `pp_status` indique `PENDING` ou `UNAVAILABLE` selon la disponibilité de la source. Le stock PP est suivi séparément du stock Tempo lorsqu'un historique PP complet est disponible ; sinon, le stock rouge Tempo sert de proxy, avec avertissement.
 
 ## 4. Scénarios de stock
 
@@ -89,7 +88,7 @@ Exemple illustratif : un seuil mardi de 68,2 GW si lundi n'est pas PP, ou 70,7 G
 
 `red_remaining`, `white_remaining`, `blue_remaining` sont des compteurs de présentation décrémentés selon la couleur favorite ; ils ne décrivent pas toute la distribution. `expected_remaining` est l'espérance des stocks après le jour considéré ; `pp_thresholds` fournit les scénarios avant la décision. Plusieurs entrées peuvent partager le même seuil car les stocks blancs et bleus diffèrent.
 
-## 5. Production renouvelable : nouveau modèle météo
+## 5. Production renouvelable
 
 RTE reste la source prioritaire. Les séries nationales éolien terrestre, offshore et solaire sont retenues ; les séries CPC/MDSE ne sont pas assimilées à la production nationale. Un ancien format `WIND` non ventilé peut être accepté en l'absence des deux séries éoliennes séparées ; dans ce cas, le mélange météo par filière n'est pas possible.
 
@@ -111,15 +110,14 @@ Ce secours n'est pas un cache persistant : en cas de panne de RTE, le script ne 
 
 ## 6. Modèle des blancs et des bleus
 
-Le modèle blanc est conditionnel à l'absence de rouge. Il utilise le Z calculé à partir de la moyenne nette Tempo, les stocks, la date de saison et des contraintes de fin de cycle. Le Z ne décide plus directement des rouges.
+Dans chaque branche non rouge, le moteur lit le seuil officiel des blancs à la date cible et à la colonne du stock combiné `rouges restants + blancs restants`. Ces stocks sont ceux du scénario avant l’affectation du jour. Une couleur rouge ou blanche peut donc déplacer le seuil blanc du jour suivant. Le CSV suit l’année Tempo et couvre les stocks de 1 à 65.
 
-- Si au moins 30 valeurs de référence existent sur la fenêtre des 365 jours précédents, le code applique `(net - Q40) / (Q80 - Q40)` sur les données annuelles RTE reconstruites à partir de moyennes hebdomadaires.
-- À défaut, `fallback_std` utilise `(net - 46050) / 2160`. Cette référence n'est pas calibrée sur la nouvelle méthode ; même la référence annuelle compare des données de nature différente (consommation brute de référence et consommation nette cible). Les anciennes catégories d'interprétation du Z ne sont donc pas garanties.
-- La fonction logistique utilise un seuil inspiré de la méthode historique : `4 - 0,015*j - 0,026*(rouges + blancs) - 0,30`. Le dernier décalage, la pente et la dilution à longue échéance sont des choix propres au projet.
-- `ENABLE_METEO` active un ajustement thermique distinct du modèle ENR. La température nationale pondérée est comparée aux normales disponibles dans le code ; le biais de 0 à 0,09 est appliqué au blanc conditionnel (signe selon le froid ou la douceur, puis bornage). Les mois non couverts n'ont pas de normale renseignée.
-- `ENABLE_WHITE_BELLMAN` active un bonus expérimental de blanc quand la pointe approche un seuil PP fini (à partir de 85 %), pondéré par le Z et l'horizon. Il ne modifie pas directement la probabilité de rouge. Les seuils PP ne sont pas des seuils officiels de blanc.
+- `Impossible` interdit le blanc et `Vidage` force le blanc sur la branche non rouge. Le dimanche et un stock blanc épuisé interdisent également le blanc. Lorsque le stock bleu est épuisé, un jour compatible est forcé en blanc.
+- Pour un seuil fini, le moteur compare la moyenne résiduelle 06h–06h au seuil. Il utilise la même forme gaussienne et les mêmes coefficients d’horizon que pour les rouges, appliqués ici à la moyenne Tempo. L’incertitude additionnelle de 4 000 MW s’applique si les profils ENR des deux journées civiles ne sont pas tous deux entièrement issus de RTE.
+- Si le seuil ou la moyenne manque, la probabilité blanc/bleu reste indisponible hors contrainte certaine. Une hypothèse interne permet de poursuivre les scénarios. La probabilité rouge peut rester disponible indépendamment.
+- La masse non rouge est répartie entre blanc et bleu selon cette probabilité conditionnelle, puis agrégée sur les scénarios. La jauge cyan indique la moyenne Tempo et les seuils blancs finis des branches non rouges.
 
-Pour une branche non rouge, `p_blanc = (1 - p_rouge) × p_blanc_conditionnel` et le bleu reçoit le complément. La disponibilité des stocks et les dimanches imposent des contraintes supplémentaires. Les probabilités finales sont agrégées sur les scénarios.
+L’indice Z, le bonus blanc lié à Bellman et l’ajustement thermique de la probabilité ne sont plus calculés. `ENABLE_METEO` conserve le diagnostic de température nationale. `ENABLE_ENR_METEO` pilote séparément l’estimation météorologique de la production.
 
 ## 7. Confiance, diagnostics et limites
 
@@ -129,4 +127,4 @@ Le score 1–5 part de la probabilité maximale, puis peut diminuer avec l'horiz
 
 ## 8. Évaluer et améliorer
 
-La priorité est d'archiver chaque prévision avec son horodatage, son horizon, ses sources et la version du modèle, puis de la comparer à la couleur publiée et à la production ENR observée (par filière, en MW). Ne pas mélanger des prévisions émises après publication officielle avec de véritables prévisions. Pour les ENR, mesurer biais et MAE/RMSE horaires ; pour les couleurs, Brier score multiclasses et courbes de fiabilité par horizon, avec attention à la rareté des rouges. Comparer à des modèles de référence sur les mêmes dates. Aucun mécanisme automatique d'apprentissage ou d'archivage n'est implémenté dans la V2.1.0.
+La priorité est d'archiver chaque prévision avec son horodatage, son horizon, ses sources et la version du modèle, puis de la comparer à la couleur publiée et à la production ENR observée (par filière, en MW). Ne pas mélanger des prévisions émises après publication officielle avec de véritables prévisions. Pour les ENR, mesurer biais et MAE/RMSE horaires ; pour les couleurs, Brier score multiclasses et courbes de fiabilité par horizon, avec attention à la rareté des rouges. Comparer à des modèles de référence sur les mêmes dates. Aucun mécanisme automatique d'apprentissage ou d'archivage n'est implémenté dans la V2.2.0.

@@ -20,9 +20,6 @@ CLIENT_SECRET = os.getenv('RTE_CLIENT_SECRET', 'REMPLIR ICI')
 ENABLE_METEO = True
 ENABLE_ENR_METEO = True
 ENABLE_DEBUG = False
-ENABLE_WHITE_BELLMAN = True  # Experimental, affects only white/blue.
-WHITE_BELLMAN_MAX = 0.30
-WHITE_BELLMAN_START = 0.85
 PARIS = ZoneInfo('Europe/Paris')
 UTC = dt.timezone.utc
 ROOT = Path(__file__).resolve().parent
@@ -32,7 +29,6 @@ API = BASE + 'open_api/'
 SIGNAL_URL = API + 'signal/v2/signals'
 SHORT_URL = API + 'consumption/v1/short_term'
 WEEK_URL = API + 'consumption/v1/weekly_forecasts'
-ANNUAL_URL = API + 'consumption/v1/annual_forecasts'
 GEN_URL = API + 'generation_forecast/v3/forecasts'
 TEMPO_URL = API + 'tempo_like_supply_contract/v1/tempo_like_calendars'
 RED_TOTAL, WHITE_TOTAL = 22, 43
@@ -359,80 +355,59 @@ def daily_metrics(today,short,week,gen,now,enr_weather=None):
         hours=int((end-a).total_seconds()/3600)
         vals=[net_hours.get(a+dt.timedelta(hours=i)) for i in range(hours)]
         m['net_tempo']=sum(vals)/hours if all(v is not None for v in vals) else None
+        m['white_gen_source']='RTE' if m.get('gen_source')=='RTE' and out.get(day+dt.timedelta(days=1),{}).get('gen_source')=='RTE' else 'estimated'
         m['tempo_hours']=sum(v is not None for v in vals)
         m['tempo_expected_hours']=hours
     return {d:m for d,m in out.items() if d<=today+dt.timedelta(days=6)}
 
 
-def quantile(vals,p):
-    s=sorted(vals); i=p*(len(s)-1); a=int(i); return s[a]+(s[min(a+1,len(s)-1)]-s[a])*(i-a)
+class WhiteThresholds:
+    """Official RTE table converted losslessly from XLSX; season starts in September."""
+    def __init__(self, root=ROOT):
+        self.root=Path(root); self.cache={}; self.errors={}
+    def load(self,d):
+        start=season_start(d); end=dt.date(start.year+1,9,1)
+        code=f'{start.year%100:02d}{(start.year+1)%100:02d}'
+        if code in self.cache: return self.cache[code]
+        table={}
+        try:
+            with (self.root/f'tableauseuils_tempoblanc_{code}.csv').open(encoding='utf-8-sig',newline='') as f:
+                reader=csv.DictReader(f,delimiter=';')
+                if set(reader.fieldnames or [])!={'date',*(f'stock_{i}' for i in range(1,66))}: raise ValueError('colonnes invalides')
+                for row in reader:
+                    day=dt.date.fromisoformat(row['date'])
+                    if not start<=day<end: raise ValueError('date hors saison')
+                    for stock in range(1,66):
+                        key=(day,stock); value=row[f'stock_{stock}']
+                        if key in table: raise ValueError('doublon')
+                        if value=='Impossible': t,reason=math.inf,'WHITE_IMPOSSIBLE'
+                        elif value=='Vidage': t,reason=0.,'WHITE_VIDAGE'
+                        else:
+                            t=float(value); reason='WHITE_RTE_THRESHOLD'
+                            if not math.isfinite(t): raise ValueError('seuil invalide')
+                        table[key]=(t,reason)
+            if len(table)!=(end-start).days*65: raise ValueError('matrice incomplète')
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            self.errors[code]=str(exc); table={}
+        self.cache[code]=table; return table
+    def get(self,d,red,white,blue):
+        if d.weekday()==6: return math.inf,'WHITE_SUNDAY'
+        if white<=0: return math.inf,'WHITE_QUOTA_EXHAUSTED'
+        if not 1<=red+white<=65: return None,'WHITE_STOCK_INVALID'
+        t,reason=self.load(d).get((d,red+white),(None,'WHITE_MATRIX_MISSING'))
+        # Enforce physical colour stock as well as the official table.
+        if blue<=0 and t!=math.inf: return 0.,'WHITE_BLUE_STOCK_EXHAUSTED'
+        return t,reason
 
 
-def annual_daily(payloads):
-    out={}
-    for payload in payloads:
-        for block in blocks(payload,'annual_forecasts'):
-            for row in values(block):
-                try:
-                    day=parse_ts(row['start_date']).astimezone(PARIS).date()
-                    v=row.get('average_load_monday_to_sunday') or row.get('average_load_saturday_to_friday')
-                    if isinstance(v,dict): v=v.get('value')
-                    if v is None: continue
-                    v=float(v)
-                    if not math.isfinite(v) or v<=0: continue
-                    for i in range(7): out[day+dt.timedelta(days=i)]=v
-                except (KeyError,TypeError,ValueError): continue
-    return out
-
-
-def white_z(d,net,annual):
-    if net is None: return None,None
-    history=[v for day,v in annual.items() if 0<(d-day).days<=365]
-    if len(history)>=30:
-        a,b=quantile(history,.4),quantile(history,.8)
-        if b-a>1: return (net-a)/(b-a),'annual_forecast'
-    return (net-46050)/2160,'fallback_std'
-
-
-def sigmoid(x):
-    return 1/(1+math.exp(-max(-60,min(60,x))))
-
-
-def white_threshold(d,red,white):
-    j=(d-season_start(d)).days+1
-    return 4.00-.015*j-.026*(red+white)-.30
-
-
-def white_conditional(d,z,red,white,blue,offset,delta=None):
-    if d.weekday()==6 or white<=0: return 0.
-    if blue<=0: return 1.
-    # White apurement: all remaining non-Sundays must be white if the
-    # white stock equals the number of eligible slots (unless a red takes one).
-    end=dt.date(season_start(d).year+1,9,1)
-    eligible_white=sum(x.weekday()!=6 for x in date_range(d,end))
-    if white>=eligible_white: return 1.
-    if z is None: return None
-    p=sigmoid((z-white_threshold(d,red,white))/.45)
-    lam=min(.5,(offset-1)*.09)
-    p=(1-lam)*p+lam*.5
-    if delta is not None:
-        strength=0 if abs(delta)<.5 else .03 if abs(delta)<1.5 else .06 if abs(delta)<3 else .09
-        p+=strength if delta<0 else -strength
-    return min(1,max(0,p))
-
-
-def white_bellman_bonus(d,z,red,white,blue,offset,peak,threshold,base):
-    """Conditional boost, not an RTE rule. Never alters PP/red probability."""
-    if (not ENABLE_WHITE_BELLMAN or base is None or not 0<base<1 or
-        z is None or peak is None or threshold is None or
-        not 0<threshold<math.inf or d.weekday()==6 or white<=0 or blue<=0):
-        return 0.
-    # Proximity saturates above threshold in the non-red branch; a finite
-    # threshold is mandatory. Z gates the bonus to avoid a narrow peak alone.
-    approach=max(0.,min(1.,(peak/threshold-WHITE_BELLMAN_START)/(1-WHITE_BELLMAN_START)))
-    gate=max(0.,min(1.,(z-white_threshold(d,red,white)+.75)/.75))
-    reliability=1/(1+.15*(offset-1))
-    return (1-base)*WHITE_BELLMAN_MAX*approach*gate*reliability
+def white_conditional(net,threshold,reason,offset,gen_source):
+    if threshold==math.inf: return 0.
+    if reason in ('WHITE_VIDAGE','WHITE_BLUE_STOCK_EXHAUSTED'): return 1.
+    if threshold is None or net is None: return None
+    # Provisional Gaussian uncertainty on the daily average, not an RTE probability.
+    sigma=max(1000.,abs(net)*SIGMA[offset])
+    if gen_source!='RTE': sigma=math.hypot(sigma,4000.)
+    return .5*math.erfc((threshold-net)/(sigma*math.sqrt(2)))
 
 
 def red_probability(peak,threshold,offset,gen_source):
@@ -470,8 +445,9 @@ def confidence(probs,offset,source,gen_source,uncertain):
     return score,('Très faible','Faible','Moyenne','Forte','Très forte')[score-1], 'Probabilités indicatives, non calibrées.'
 
 
-def forecast(today,stocks,metrics,signals,tempo,thresholds,annual=None,weather=None,signal_ok=True,errors=None):
-    annual=annual or {}; weather=weather or {}; errors=list(errors or [])
+def forecast(today,stocks,metrics,signals,tempo,thresholds,annual=None,weather=None,signal_ok=True,errors=None,white_thresholds=None):
+    weather=weather or {}; errors=list(errors or [])
+    white_thresholds=white_thresholds if white_thresholds is not None else WhiteThresholds()
     red,white,blue=stocks; pp0=22-red
     sy=season_start(today); expected_days=(dt.date(sy.year+1,9,1)-today).days-1
     if sum(stocks)!=expected_days: errors.append(f'Somme des stocks Tempo ({sum(stocks)}) différente des jours après aujourd’hui ({expected_days}) : vérifier si le capteur inclut aujourd’hui ou demain.')
@@ -486,7 +462,7 @@ def forecast(today,stocks,metrics,signals,tempo,thresholds,annual=None,weather=N
     states={(pp0,red,white,blue):1.}; result={}; unknown_prior=False
     displayed=[red,white,blue]; prev_start=season_start(today)
     for offset in range(1,7):
-        d=today+dt.timedelta(days=offset); m=metrics.get(d,{}); peak=m.get('peak'); net=m.get('net'); net_tempo=m.get('net_tempo',net); white_net=net_tempo if net_tempo is not None else net; gen_source=m.get('gen_source','missing')
+        d=today+dt.timedelta(days=offset); m=metrics.get(d,{}); peak=m.get('peak'); net=m.get('net'); net_tempo=m.get('net_tempo'); white_net=net_tempo; gen_source=m.get('gen_source','missing')
         if season_start(d)!=prev_start:
             n=(dt.date(d.year+1,9,1)-dt.date(d.year,9,1)).days
             states={(0,22,43,n-65):1.}; displayed=[22,43,n-65]; unknown_prior=False; prev_start=season_start(d)
@@ -494,14 +470,14 @@ def forecast(today,stocks,metrics,signals,tempo,thresholds,annual=None,weather=N
             reset=defaultdict(float)
             for (_,r,w,b),p in states.items(): reset[(0,r,w,b)]+=p
             states=dict(reset)
-        z,z_source=white_z(d,white_net,annual); tnat,tnorm=weather.get(d,(None,None)); delta=tnat-tnorm if tnat is not None and tnorm is not None else None
+        z,z_source=None,None; tnat,tnorm=weather.get(d,(None,None)); delta=tnat-tnorm if tnat is not None and tnorm is not None else None
         official=tempo.get(d); pp=known_pp(signals,d); late=late_pp(d,signals.get(d)); notes=[]
         if gen_source in ('estime_meteo_ENR','estime_mixte_ENR'): notes.append('ENR estimees par modele meteo regional non calibre ; incertitude majoree.')
         if gen_source in ('estime_profil_horaire_ENR','estime_mixte_ENR'): notes.append('ENR estimées à partir de profils nationaux RTE antérieurs ; incertitude majorée.')
-        if net_tempo is None and net is not None: notes.append('Blanc : moyenne 00h–24h utilisée faute de fenêtre 06h–06h complète.')
+        if net_tempo is None and net is not None: notes.append('Blanc : fenêtre 06h–06h incomplète ; estimation blanc/bleu indisponible sauf contrainte certaine.')
         if pp is True and not eligible(d): notes.append('Signal PP en dehors du calendrier attendu : vérifier la source.')
         if late and official is None: notes.append('PP publié/mis à jour après 10h30 J-1 : correspondance Tempo non certaine.')
-        totals=[0.,0.,0.]; nxt=defaultdict(float); reasons=Counter(); diag=[]; missing=False; pp_missing=False; red_missing=False; pp_total=0.; p_early=0.; early_known=True; white_bonus_mass=0.; nonred_mass=0.
+        totals=[0.,0.,0.]; nxt=defaultdict(float); reasons=Counter(); diag=[]; missing=False; pp_missing=False; red_missing=False; pp_total=0.; p_early=0.; early_known=True; white_diag=defaultdict(float); white_missing=False; nonred_mass=0.
         for (used,r,w,b),weight in states.items():
             t,reason=thresholds.get(d,used); t2,reason2=thresholds.get(d,used,2)
             pr=red_probability(peak,t,offset,gen_source); pe=red_probability(peak,t2,offset,gen_source)
@@ -527,13 +503,12 @@ def forecast(today,stocks,metrics,signals,tempo,thresholds,annual=None,weather=N
                     if late and is_pp and r>0: missing=True; red_missing=True; rr=.5
                     if rr==1: probs=[0.,0.,1.]
                     else:
-                        pw=white_conditional(d,z,r,w,b,offset,delta)
-                        if pw is None: missing=True; pw=.5
-                        else:
-                            bonus=white_bellman_bonus(d,z,r,w,b,offset,peak,math.inf if reason=='RESERVED_PP_CAP' else t,pw)
-                            white_bonus_mass+=weight*pp_weight*(1-rr)*bonus
-                            pw+=bonus
-                        nonred_mass+=weight*pp_weight*(1-rr)
+                        wt,wr=white_thresholds.get(d,r,w,b)
+                        pw=white_conditional(white_net,wt,wr,offset,m.get('white_gen_source',gen_source))
+                        mass_nonred=weight*pp_weight*(1-rr)
+                        white_diag[(r+w,wt,wr,pw)]+=mass_nonred
+                        if pw is None: missing=True; white_missing=True; pw=.5
+                        nonred_mass+=mass_nonred
                         probs=[(1-rr)*(1-pw),(1-rr)*pw,rr]
                 for i,p in enumerate(probs):
                     mass=weight*pp_weight*p
@@ -547,6 +522,7 @@ def forecast(today,stocks,metrics,signals,tempo,thresholds,annual=None,weather=N
         source='override_RTE' if official else 'PP_OFFICIAL' if pp is not None and not late else 'PP_MATRIX_CONSTRAINT' if all(x['threshold_j1_mw'] in (0,'Infinity') for x in diag) and totals[2] in (0.,1.) else 'modele_interne'
         usable=not missing or official is not None or (pp is True and not late and totals[2]>.999999) or d.weekday()==6
         if missing: unknown_prior=True
+        if white_missing: notes.append('Seuil blanc ou consommation 06h–06h manquant : probabilité blanc/bleu non publiée.')
         if not usable: notes.append('Probabilités masquées : données manquantes ; propagation interne indicative.')
         probs=totals if usable else None; color=COLORS[max(range(3),key=lambda i:totals[i])] if usable else 'inconnue'
         # Legacy remaining fields: most likely daily path, never negative. Separate expected stocks below.
@@ -560,8 +536,8 @@ def forecast(today,stocks,metrics,signals,tempo,thresholds,annual=None,weather=N
             for i in order[:1000-sum(ints)]: ints[i]+=1
             rounded=[i/1000 for i in ints]
         expected=[sum(k[i]*v for k,v in states.items()) for i in (1,2,3)]
-        result[f'J+{offset}']={'date':d.isoformat(),'couleur':color,'modele':source,'c_mw':number(m.get('conso')),'gen_mw':number(m.get('gen')),'gen_source':gen_source,'c_net_mw':number(net),'c_net_tempo_mw':number(net_tempo),'white_bellman_bonus':number(white_bonus_mass,4) if usable else None,'white_bellman_bonus_conditional':number(white_bonus_mass/nonred_mass,4) if usable and nonred_mass>0 else None,'z':number(z,3),'z_raw':number(z,3),'z_source':z_source,'T_nat':tnat,'T_norm':tnorm,'delta_T':number(delta,2),'meteo_bias':(0.0 if abs(delta)<.5 else .03 if abs(delta)<1.5 else .06 if abs(delta)<3 else .09) if delta is not None else None,'red_remaining':displayed[0],'white_remaining':displayed[1],'blue_remaining':displayed[2],'p_bleu':rounded[0] if rounded else None,'p_blanc':rounded[1] if rounded else None,'p_rouge':rounded[2] if rounded else number(totals[2],3) if not red_missing else None,'confidence_score':score,'confidence_label':label,'confidence_comment':comment,'red_deadline_pressure':None,'pp_status':'PP' if pp is True else 'NON_PP' if pp is False else 'PENDING' if signal_ok else 'UNAVAILABLE','pp_source':pp_stock_source,'pp_probability':number(pp_total,4) if not pp_missing or pp is not None else None,'pp_peak_mw':number(peak),'pp_thresholds':diag,'pp_early_probability_indicative':number(p_early,4) if early_known and offset==2 else None,'pp_reason':max(reasons,key=reasons.get),'pp_stock_expected_after':number(sum(k[0]*v for k,v in states.items()),3),'expected_remaining':dict(zip(('rouge','blanc','bleu'),[number(v,3) for v in expected])),'stock_uncertain':unknown_prior,'data_quality':{'gen_profile_dates':m.get('gen_profile_dates',[]),'gen_rte_hours':m.get('gen_rte_hours'),'gen_weather_hours':m.get('gen_weather_hours'),'gen_persistence_hours':m.get('gen_persistence_hours'),'gen_component_sources':m.get('gen_component_sources',{}),'hours':m.get('hours',0),'matched_hours':m.get('matched_hours',0),'expected_hours':m.get('expected_hours',24),'tempo_hours':m.get('tempo_hours'),'tempo_expected_hours':m.get('tempo_expected_hours'),'white_net_source':'06h-06h' if net_tempo is not None else 'calendar_day_fallback' if net is not None else 'missing','probabilities_calibrated':False,'notes':notes}}
-        if ENABLE_DEBUG: result[f'J+{offset}']['z_debug']={'annual_days_count':len(annual),'states':len(states)}
+        result[f'J+{offset}']={'date':d.isoformat(),'couleur':color,'modele':source,'c_mw':number(m.get('conso')),'gen_mw':number(m.get('gen')),'gen_source':gen_source,'c_net_mw':number(net),'c_net_tempo_mw':number(net_tempo),'white_bellman_bonus':None,'white_bellman_bonus_conditional':None,'white_model':'RTE_MATRIX','white_thresholds':[{'stock_red_white':k[0],'threshold_mw':threshold_json(k[1]),'reason':k[2],'weight':number(v/nonred_mass,6),'p_white_conditional':number(k[3],4)} for k,v in white_diag.items()] if nonred_mass>0 else [],'white_probability_conditional':number(totals[1]/(1-totals[2]),4) if usable and totals[2]<1 else None,'z':number(z,3),'z_raw':number(z,3),'z_source':z_source,'T_nat':tnat,'T_norm':tnorm,'delta_T':number(delta,2),'meteo_bias':None,'red_remaining':displayed[0],'white_remaining':displayed[1],'blue_remaining':displayed[2],'p_bleu':rounded[0] if rounded else None,'p_blanc':rounded[1] if rounded else None,'p_rouge':rounded[2] if rounded else number(totals[2],3) if not red_missing else None,'confidence_score':score,'confidence_label':label,'confidence_comment':comment,'red_deadline_pressure':None,'pp_updated_at':signals[d][1].astimezone(PARIS).isoformat() if d in signals else None,'pp_signal_official':pp,'tempo_official':official,'pp_status':'PP' if pp is True else 'NON_PP' if pp is False else 'PENDING' if signal_ok else 'UNAVAILABLE','pp_source':pp_stock_source,'pp_probability':number(pp_total,4) if not pp_missing or pp is not None else None,'pp_peak_mw':number(peak),'pp_thresholds':diag,'pp_early_probability_indicative':number(p_early,4) if early_known and offset==2 else None,'pp_reason':max(reasons,key=reasons.get),'pp_stock_expected_after':number(sum(k[0]*v for k,v in states.items()),3),'expected_remaining':dict(zip(('rouge','blanc','bleu'),[number(v,3) for v in expected])),'stock_uncertain':unknown_prior,'data_quality':{'gen_profile_dates':m.get('gen_profile_dates',[]),'gen_rte_hours':m.get('gen_rte_hours'),'gen_weather_hours':m.get('gen_weather_hours'),'gen_persistence_hours':m.get('gen_persistence_hours'),'gen_component_sources':m.get('gen_component_sources',{}),'hours':m.get('hours',0),'matched_hours':m.get('matched_hours',0),'expected_hours':m.get('expected_hours',24),'tempo_hours':m.get('tempo_hours'),'tempo_expected_hours':m.get('tempo_expected_hours'),'white_net_source':'06h-06h' if net_tempo is not None else 'missing','probabilities_calibrated':False,'notes':notes}}
+        if ENABLE_DEBUG: result[f'J+{offset}']['z_debug']={'states':len(states)}
     return result,errors
 
 # National temperature weights and selected calendar normals carried over from V1.
@@ -643,8 +619,6 @@ def build_forecast(stocks,real_j1=None,now=None):
     need_pp=any(eligible(d) for d in date_range(today+dt.timedelta(days=1),end)) or today.month in TUNNEL
     tasks={'short':lambda:api_json(SHORT_URL,token), 'week':lambda:api_json(WEEK_URL,token),
            'gen':lambda:api_json(GEN_URL,token,{'type':'D-1,D-2,D-3'}),
-           'annual_prev':lambda:api_json(ANNUAL_URL,token,params_dates(dt.date(today.year-1,1,1),dt.date(today.year,1,1))),
-           'annual':lambda:api_json(ANNUAL_URL,token,params_dates(dt.date(today.year,1,1),dt.date(today.year+1,1,1))),
            'tempo':lambda:get_tempo_calendar(token,season_start(today),min(today+dt.timedelta(days=2),dt.date(season_start(today).year+1,9,1)))}
     boundary=dt.date(season_start(today).year+1,9,1)
     if today+dt.timedelta(days=2)>boundary: tasks['tempo_next']=lambda:get_tempo_calendar(token,boundary,today+dt.timedelta(days=2))
@@ -671,10 +645,11 @@ def build_forecast(stocks,real_j1=None,now=None):
     enr_weather=data.get('enr_weather',{})
     errors.extend(enr_weather.get('warnings',[]))
     metrics=daily_metrics(today,data['short'],data['week'],data['gen'],now,enr_weather)
-    annual=annual_daily([data['annual_prev'],data['annual']]); matrices=Thresholds()
-    result,errors=forecast(today,stocks,metrics,signals,tempo,matrices,annual,data.get('weather',{}),signal_ok,errors)
+    matrices=Thresholds(); white_matrices=WhiteThresholds()
+    result,errors=forecast(today,stocks,metrics,signals,tempo,matrices,None,data.get('weather',{}),signal_ok,errors,white_matrices)
     errors += [f'Matrice {k}: {v}' for k,v in matrices.errors.items()]
-    return {'generated_at':now.isoformat(),'version':'2.1.0',**result,'diagnostics':{'warnings':errors,'matrices_loaded':[f'{k[0]}_j{k[1]}' for k,v in matrices.cache.items() if v],'probabilities_calibrated':False,'enr_model':{'enabled':ENABLE_ENR_METEO,'land_points':len(ENR_LAND),'sea_points':len(ENR_SEA),'capacity_mw':ENR_CAPACITY,'weather_hours_by_component':{k:len(v) for k,v in enr_weather.get('series',{}).items()},'calibrated':False},'tempo_stock_source':tempo_stock_source,'tempo_stock_at_end_today':dict(zip(('rouge','blanc','bleu'),stocks))},'error':None}
+    errors += [f'Matrice blanc {k}: {v}' for k,v in white_matrices.errors.items()]
+    return {'generated_at':now.isoformat(),'version':'2.2.0',**result,'diagnostics':{'warnings':errors,'matrices_loaded':[f'{k[0]}_j{k[1]}' for k,v in matrices.cache.items() if v],'white_matrices_loaded':[k for k,v in white_matrices.cache.items() if v],'probabilities_calibrated':False,'enr_model':{'enabled':ENABLE_ENR_METEO,'land_points':len(ENR_LAND),'sea_points':len(ENR_SEA),'capacity_mw':ENR_CAPACITY,'weather_hours_by_component':{k:len(v) for k,v in enr_weather.get('series',{}).items()},'calibrated':False},'tempo_stock_source':tempo_stock_source,'tempo_stock_at_end_today':dict(zip(('rouge','blanc','bleu'),stocks))},'error':None}
 
 
 def main():
@@ -683,7 +658,7 @@ def main():
         print(json.dumps(build_forecast(stocks,color,now),ensure_ascii=False,allow_nan=False))
     except Exception as exc:
         # Preserve JSON on stdout; never expose OAuth credentials or headers.
-        print(json.dumps({'generated_at':dt.datetime.now(PARIS).isoformat(),'version':'2.1.0','error':f'{type(exc).__name__}: {exc}',**{f'J+{i}':None for i in range(1,7)}},ensure_ascii=False))
+        print(json.dumps({'generated_at':dt.datetime.now(PARIS).isoformat(),'version':'2.2.0','error':f'{type(exc).__name__}: {exc}',**{f'J+{i}':None for i in range(1,7)}},ensure_ascii=False))
         print(f'TEMPO V2: {type(exc).__name__}: {exc}',file=sys.stderr)
 
 if __name__=='__main__': main()

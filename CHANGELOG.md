@@ -1,5 +1,13 @@
 # Historique des versions
 
+## v2.2.0 — 5 décembre 2026
+
+- Intégration de la matrice officielle RTE des seuils blancs et calcul sur la moyenne résiduelle 06 h–06 h.
+- Retrait de l’indice Z, du bonus blanc fondé sur Bellman et du biais thermique empirique. Les champs historiques restent présents à `null`.
+- Propagation des stocks rouges et blancs dans les seuils des jours suivants. Conservation du moteur PP Bellman et de l’estimation météo ENR.
+- Horodatage des signaux PP et exposé des scénarios de seuils blancs dans le JSON.
+- Vue Lovelace épurée avec jauge PP orange et jauge Tempo cyan. Nouvelle capture et guide de migration pour le troisième CSV.
+
 ## v2.1.0 — 27 novembre 2026
 
 - Refonte du moteur rouge : matrices officielles Bellman J-1/J-2, signaux PP, suivi distinct des stocks PP et Tempo et propagation des scénarios.

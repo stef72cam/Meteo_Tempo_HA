@@ -1,45 +1,55 @@
-# Migration V1.2.x → V2.1.0
+# Migration vers la V2.2.0
 
 [Retour au README](../README.md)
 
-La V2 est une refonte fonctionnelle : ne pas comparer directement les scores Z et les probabilités des deux versions comme s'ils avaient la même signification.
+Sauvegarder le script, les blocs Tempo de Home Assistant, la vue et les automatisations. Depuis la V2.1, conserver les souscriptions aux quatre API et les deux matrices PP de la période. Depuis la V1, ajouter **Signal V2** à l’application DATA RTE en plus de **Consumption**, **Generation Forecast** et **Tempo Like Supply Contract**, puis installer les matrices PP J-1 et J-2 indiquées dans le README.
 
-## Avant la migration
+## Installer la matrice des seuils blancs
 
-Sauvegarder le script, les blocs Tempo du `configuration.yaml`, la carte et les automatisations existantes. Noter les noms des entités et les dépendances dans vos automatisations. Conserver les identifiants API localement, ne jamais les publier.
+1. Dans le [calendrier Tempo du Portail Services RTE](https://www.services-rte.com/fr/visualisez-les-donnees-publiees-par-rte/calendrier-des-offres-de-fourniture-de-type-tempo.html), télécharger le classeur de la période sous « Période 2026-2027 ». Le classeur 2026–2027 s’appelle `tableauseuils_tempoblanc_2627.xlsx`.
+2. Exporter sur votre ordinateur l’onglet `TableauSeuilsBlanc` en CSV UTF-8 séparé par des points-virgules. Garder les en-têtes `date` et `stock_1` à `stock_65` dans l’ordre du classeur, les dates au format `AAAA-MM-JJ`, les seuils en MW avec un point comme séparateur décimal si nécessaire et les libellés `Impossible` et `Vidage` tels quels. L’onglet des coefficients reste dans le classeur.
+3. Enregistrer sous `tableauseuils_tempoblanc_2627.csv` et copier le fichier dans `/config`, à côté du Python. En septembre, refaire l’opération avec le classeur de la nouvelle année Tempo et son suffixe, par exemple `2728`.
 
-## Étapes
+Pour automatiser l’export sur votre ordinateur, installer `openpyxl` dans un environnement Python local, puis exécuter ce bloc depuis le dossier du classeur. Il écrit le CSV à côté du fichier téléchargé. Le moteur Home Assistant lit directement le CSV et ne nécessite aucune bibliothèque tierce.
 
-1. Dans DATA RTE, ajouter l'API Signal V2 à l'application utilisée par le script (en plus de Consumption, Generation Forecast et Tempo Like Supply Contract).
-2. Remplacer le Python par `tempo_prevision_simple.py` V2.1.0 et renseigner les identifiants locaux ou les variables d'environnement.
-3. Télécharger les deux matrices officielles de la période et les placer à côté du script (`tableauseuils_pp_2627_j-1.csv`, `tableauseuils_pp_2627_j-2.csv`).
-4. Fusionner les définitions de [configuration.yaml](../examples/configuration.yaml) : capteur principal, attributs `version` et `diagnostics`, délai 90 s, 18 probabilités, couleurs et scores/commentaires facultatifs pour conserver les noms d'entités utilisés dans d'autres automatisations. Remplacer les anciens templates plutôt que de créer des doublons.
-5. Conserver les anciens capteurs Z uniquement si d'autres usages en dépendent. L'exemple ne les crée plus. Adapter les automatisations qui utilisaient leur ancienne échelle ou les sources ENR de V1. `red_deadline_pressure` ne pilote plus rien.
-6. Choisir un mode d'actualisation : scan toutes les deux heures, ou automation ciblée avec scan quotidien. Ne pas cumuler plusieurs anciennes automatisations de rafraîchissement.
-7. Vérifier la configuration HA, recharger Command Line et les modèles. Remplacer la carte par [Affichage_Lovelace](../examples/Affichage_Lovelace). L'exemple public retire le bouton de retour vers le tableau de bord personnel de l'auteur.
-8. Contrôler les attributs JSON et les entités de probabilités, puis tester la carte sur une couleur publiée, une journée interdite PP et une journée à seuil fini.
+```bash
+python3 - tableauseuils_tempoblanc_2627.xlsx <<'PY'
+import csv
+import sys
+from pathlib import Path
+from openpyxl import load_workbook
+
+source = Path(sys.argv[1])
+workbook = load_workbook(source, read_only=True, data_only=True)
+sheet = workbook["TableauSeuilsBlanc"]
+rows = iter(sheet.values)
+with source.with_suffix(".csv").open("w", encoding="utf-8", newline="") as output:
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(next(rows))
+    for day, *thresholds in rows:
+        writer.writerow((day.strftime("%Y-%m-%d"), *thresholds))
+workbook.close()
+PY
+```
+
+Source des données de seuils et du classeur : RTE, Portail Services. Les fichiers sont à récupérer à la source pour chaque période. Le dépôt renvoie aux fichiers officiels et documente leur conversion locale. [CGU RTE, article 9](https://www.services-rte.com/fr/conditions-generales-d-utilisation.html).
+
+## Mettre à jour Home Assistant
+
+1. Copier le Python V2.2.0 dans `/config` et reporter les identifiants OAuth en local ou conserver les variables d’environnement déjà configurées.
+2. Comparer les blocs de [configuration.yaml](../examples/configuration.yaml) aux définitions en place. Depuis la V2.1, les quatre arguments, les attributs du capteur principal et les 18 capteurs de probabilité gardent le même contrat. Les références aux capteurs HA doivent correspondre à votre installation.
+3. Adapter les automatisations qui utilisent `z`, `z_raw`, `meteo_bias` ou l’ancien bonus blanc. Ces champs de compatibilité valent désormais `null`.
+4. Ajouter [Affichage_Lovelace](../examples/Affichage_Lovelace) comme vue Sections sous `views:` dans la configuration brute du tableau de bord. Conserver un seul mode d’actualisation.
+5. Valider et recharger Command Line et les entités de modèle. Contrôler `version`, `generated_at`, `diagnostics.matrices_loaded` et `diagnostics.white_matrices_loaded`. Le code `2627` apparaît dans cette dernière liste dès qu’une branche requiert la matrice blanche et que son chargement réussit.
 
 ## Contrôles et dépannage
 
 | Symptôme | Contrôle |
 |---|---|
-| État `error`, stocks invalides | Les trois stocks doivent être des entiers disponibles. Vérifier les noms des entités et attendre l'initialisation de RTE Tempo. |
-| HTTP 401/403 | Identifiants OAuth et souscriptions aux quatre API. |
-| `week: TimeoutError` | API hebdomadaire indisponible ; réessayer raisonnablement plus tard. Aucun cache persistant. |
-| Matrice manquante | Nom exact, saison, emplacement et CSV intact. En hiver, vérifier `matrices_loaded` et les warnings. |
-| ENR météo / extrapolées | Ce n'est pas une erreur en soi ; vérifier `gen_source` et les compteurs par filière. |
-| État `ok` mais prévision inconnue | Lire `diagnostics.warnings` et `data_quality`, contrôler les heures disponibles. |
-| `Unavailable` dans la carte | Vérifier les 18 capteurs de probabilité et leurs identifiants, ainsi que les extensions HACS. Une valeur inconnue doit rester indisponible. |
-| Mise à jour manuelle sans effet | Recharger `command_line` depuis Actions ; cela recharge tous les capteurs de cette intégration. |
+| État `error` ou stocks invalides | Vérifier les trois capteurs de stock et le message `error`. Pour HTTP 401/403, vérifier les identifiants OAuth et les souscriptions. |
+| Avertissement `Matrice blanc 2627` | Vérifier le nom, le chemin, le séparateur, les 65 colonnes de stock et la présence de toutes les dates de l’année Tempo. |
+| Rouge disponible, blanc/bleu indisponibles | Consulter `diagnostics.warnings` et `data_quality.white_net_source`. Vérifier le CSV et la couverture de 06 h à 06 h. |
+| Une jauge est absente | Vérifier la présence d’une mesure et d’un seuil fini strictement positif. Les couleurs officielles peuvent masquer les jauges. |
+| Les barres restent indisponibles | Vérifier les entités de probabilité et les extensions HACS `bar-card` et `button-card`. Les valeurs `null` restent indisponibles. |
 
-Pour inspecter la sortie :
-
-```jinja
-{{ states.sensor.tempo_prevision_simple.attributes | to_json(pretty_print=True) }}
-```
-
-Le JSON doit afficher la version 2.1.0 et une heure récente. Les six blocs peuvent être partiellement renseignés. Un test en conditions réelles le 27 novembre a notamment révélé un timeout de l'API hebdomadaire résolu lors d'un nouvel appel ; ce cas reste possible.
-
-## Retour arrière
-
-Restaurer ensemble le Python V1, les anciens templates, la carte et les automatismes associés. Ne pas mélanger les deux contrats JSON. La V1 ne prend toutefois pas en charge la nouvelle méthode PP ; elle ne constitue donc plus une référence fiable pour les rouges.
+Pour revenir à la V2.1, restaurer ensemble le script, la vue et les dépendances HA de [la release v2.1.0](https://github.com/stef72cam/Meteo_Tempo_HA/releases/tag/v2.1.0).

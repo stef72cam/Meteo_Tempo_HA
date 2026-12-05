@@ -2,42 +2,39 @@
 
 Projet personnel de prévision des couleurs Tempo (bleu, blanc, rouge), conçu pour aider à anticiper les consommations électriques et à adapter les automatisations de Home Assistant.
 
-**Version 2.1.0 — novembre 2026**
+**Version 2.2.0 — décembre 2026**
 
 > ⚠️ Ce projet ne remplace pas l'annonce officielle Tempo. Il fournit des estimations probabilistes, susceptibles d'évoluer au fil des publications RTE et de la météo. Le modèle V2 est en cours d'évaluation en conditions réelles ; ses probabilités ne sont pas encore calibrées statistiquement.
 
-## Pourquoi une V2 ?
+## Quoi de neuf en V2.2 ?
 
-À partir de novembre 2026, la méthode de sélection des jours rouges Tempo s'appuie sur celle des jours de période de pointe (PP) du mécanisme de capacité. La V1, fondée principalement sur un indice de consommation nette normalisée, devait donc évoluer.
+La sélection des jours rouges s'appuie sur le mécanisme de période de pointe (PP) et les matrices Bellman J-1/J-2 de RTE. La V2.2 ajoute la matrice officielle des seuils blancs et retire le modèle empirique fondé sur l'indice Z. Le bleu reçoit la probabilité restante après le rouge et le blanc.
 
-La V2 exploite les seuils de décision Bellman publiés par RTE, les signaux PP et les prévisions de consommation résiduelle. Elle conserve un modèle distinct, expérimental, pour les jours blancs et bleus. La V2.1 ajoute une estimation météorologique horaire de la production renouvelable française lorsque les données nationales RTE ne sont pas disponibles.
-
-## Fonctionnalités
-
-- Prévisions J+1 à J+6, couleur favorite et probabilités bleu/blanc/rouge.
-- Prise en compte des matrices PP J-1 et J-2, des contraintes calendaires et des stocks.
-- Propagation de plusieurs scénarios de stock : un jour rouge potentiel modifie les seuils des jours suivants.
-- Priorité à la couleur officielle Tempo lorsqu'elle est connue ; intégration des signaux PP (avec prudence pour les signaux tardifs).
-- Production éolienne terrestre, offshore et photovoltaïque : données RTE prioritaires, estimation Open-Meteo sur 26 zones, puis profil RTE antérieur en secours.
-- Score de confiance indicatif de 1 à 5, diagnostics de qualité et provenance des données.
-- Carte Lovelace avec barres de probabilités et mini-jauges des seuils PP. Le Z reste interne au modèle blanc, mais n'est plus affiché.
+- Prévisions J+1 à J+6, couleur favorite et probabilités bleu, blanc et rouge.
+- Stocks rouges et blancs propagés par scénario. Les couleurs possibles d'une journée font évoluer les seuils des jours suivants.
+- Priorité à la couleur officielle Tempo. Les signaux PP affichent l'heure de leur dernière mise à jour par RTE lorsqu'elle est disponible.
+- Production éolienne terrestre, offshore et solaire issue de RTE en priorité, avec estimation Open-Meteo sur 26 zones puis profils RTE antérieurs en secours.
+- Vue Lovelace épurée avec probabilités, confiance indicative et deux jauges sur une échelle commune.
 
 ## Comment lire la carte ?
 
-![Carte Lovelace avec les prévisions Tempo à six jours et les jauges des seuils PP](apercu-lovelace.png)
+![Carte Lovelace avec les prévisions Tempo à six jours et les jauges rouge et blanche](apercu-lovelace.png)
 
-La barre orange représente la pointe horaire de consommation résiduelle prévue. Les traits rouges sont les seuils Bellman J-1 possibles. Plusieurs traits correspondent à plusieurs hypothèses de jours PP consommés auparavant.
+| Jauge | Mesure | Repères |
+|---|---|---|
+| Orange | Pointe horaire de consommation résiduelle sur la journée civile | Traits rouges pour les seuils PP Bellman J-1 |
+| Cyan | Moyenne de consommation résiduelle de 06 h à 06 h le lendemain | Traits blancs pour les seuils Tempo blancs |
 
-Exemple : une pointe de 65,5 GW face à un seuil de 68,7 GW représente environ 95 % du seuil. **Ce rapport n'est pas une probabilité de rouge.** Le moteur prend aussi en compte les incertitudes et les scénarios de stock. Les étoiles représentent un indice heuristique de confiance, pas une garantie de réussite.
+Plusieurs traits indiquent plusieurs seuils selon les scénarios de stock. Les jauges affichent des puissances en GW. Les barres de couleur affichent les probabilités et les étoiles donnent un indice de confiance.
 
 ## Prérequis
 
 - Home Assistant avec l'intégration `command_line`, Python 3.9+ (module `zoneinfo`, données de fuseaux horaires `Europe/Paris`) et accès HTTPS sortant depuis l'environnement qui exécute la commande. Aucun paquet Python tiers n'est requis.
 - Compte [DATA RTE](https://data.rte-france.com/), application OAuth avec Client ID et Client Secret, et souscription aux API **Consumption**, **Generation Forecast**, **Tempo Like Supply Contract** et **Signal V2**.
-- Intégration RTE Tempo (HACS), ou capteurs équivalents fournissant les trois stocks et la couleur du lendemain. Les identifiants de l'exemple correspondent aux entités utilisées sur mon installation.
+- Intégration RTE Tempo (HACS), ou capteurs équivalents fournissant les trois stocks et la couleur du lendemain. Adapter les noms d’entités de l’exemple à ceux de votre installation.
 - Pour la carte d'exemple : `bar-card` et `button-card` installés dans Home Assistant.
 - Accès à Open-Meteo pour les deux options météo activées par défaut ; respecter les [conditions d'utilisation](https://open-meteo.com/en/terms) du service gratuit, réservé à l'usage non commercial.
-- Matrices PP de la période de livraison en cours, à télécharger sur le portail RTE (voir ci-dessous).
+- Deux matrices PP de la période de livraison et une matrice des seuils blancs de l’année Tempo en cours.
 
 ## Installation
 
@@ -51,10 +48,11 @@ Sur le [portail RTE — Paramètres et acteurs](https://www.services-rte.com/fr/
 /config/
 ├── tempo_prevision_simple.py
 ├── tableauseuils_pp_2627_j-1.csv
-└── tableauseuils_pp_2627_j-2.csv
+├── tableauseuils_pp_2627_j-2.csv
+└── tableauseuils_tempoblanc_2627.csv
 ```
 
-Les matrices doivent être dans le même répertoire que le script, avec leur nom et leur structure d'origine. Renouveler les deux fichiers à chaque nouvelle période PP (par exemple `2728` pour 2027–2028). Ne pas réutiliser les seuils d'un hiver précédent. Les CSV ne sont pas inclus dans ce paquet de publication : télécharger la version officielle actualisée.
+Récupérer le classeur de la période dans la rubrique des seuils du [calendrier Tempo RTE](https://www.services-rte.com/fr/visualisez-les-donnees-publiees-par-rte/calendrier-des-offres-de-fourniture-de-type-tempo.html), puis [convertir localement son onglet de seuils en CSV](docs/migration_v2.md#installer-la-matrice-des-seuils-blancs). Placer les trois CSV à côté du Python. Renouveler les deux matrices PP à chaque période de livraison et la matrice blanche à chaque année Tempo, du 1er septembre au 31 août.
 
 ### 2. Configurer les capteurs
 
@@ -77,7 +75,7 @@ Par défaut, `scan_interval: 7200` lance un calcul toutes les deux heures. C'est
 
 ### 4. Installer la carte
 
-Dans le tableau de bord, ajouter ou modifier une carte en mode YAML et coller [examples/Affichage_Lovelace](examples/Affichage_Lovelace). Les 18 capteurs de probabilités doivent être disponibles. La carte lit directement le JSON pour le reste. Aucun chemin de navigation personnel n'est imposé dans cet exemple ; ajuster librement le nombre de colonnes selon votre écran.
+[Affichage_Lovelace](examples/Affichage_Lovelace) contient une **vue Sections complète**. Dans l’éditeur de configuration brute du tableau de bord, ajouter cet objet comme nouvelle entrée sous `views:` en l’indentant. Vérifier que le chemin `tempo` est libre. L’exemple définit une sous-vue et le thème `amoled`. Pour l’afficher dans la barre des vues ou utiliser un autre thème, ajuster ces propriétés dans votre tableau de bord. Les 18 capteurs de probabilités et le capteur principal alimentent la vue.
 
 ### 5. Vérifier le premier calcul
 
@@ -87,26 +85,26 @@ Outils de développement → Modèle :
 {{ states.sensor.tempo_prevision_simple.attributes | to_json(pretty_print=True) }}
 ```
 
-Vérifier `version: 2.1.0`, `generated_at`, `diagnostics.warnings`, les matrices chargées et les probabilités des six jours. L'état `ok` signifie qu'aucune erreur fatale n'a été renvoyée, **pas** que toutes les données sont disponibles. Une probabilité `null` doit rester indisponible, et non être transformée en 0 %.
+Vérifier `version: 2.2.0`, `generated_at`, `diagnostics.warnings`, `diagnostics.matrices_loaded` pour PP, `diagnostics.white_matrices_loaded` pour les blancs et les probabilités des six jours. L'état `ok` signifie qu'aucune erreur fatale n'a été renvoyée, **pas** que toutes les données sont disponibles. Une probabilité `null` doit rester indisponible, et non être transformée en 0 %.
 
 ## Documentation
 
 - [Fonctionnement du moteur V2](docs/fonctionnement.md) : Bellman, stocks, modèle météo, blancs et limites.
 - [Format de sortie JSON](docs/sortie_json.md) : champs, unités, valeurs et qualité des données.
-- [Migration depuis la V1](docs/migration_v2.md) : changements de configuration et contrôles.
+- [Migration vers la V2.2 et installation des matrices](docs/migration_v2.md) : changements de configuration et contrôles.
 - [Historique de version](CHANGELOG.md).
 
 ## Sources
 
 - RTE : [méthode de sélection PP, note du 18 novembre 2026](https://www.services-rte.com/files/live/sites/services-rte/files/methode_selection_jourspp_2026-11-18.pdf), [paramètres et seuils PP](https://www.services-rte.com/fr/visualisez-les-donnees-publiees-par-rte/parametres-et-acteurs), [signaux PP](https://www.services-rte.com/fr/visualisez-les-donnees-publiees-par-rte/signaux-pp.html), [calendrier Tempo](https://www.services-rte.com/fr/visualisez-les-donnees-publiees-par-rte/calendrier-des-offres-de-fourniture-de-type-tempo.html).
-- [Ancienne méthode Tempo](https://www.services-rte.com/files/live/sites/services-rte/files/pdf/20160106_Methode_de_choix_des_jours_Tempo.pdf) : référence historique pour le modèle blanc, pas pour la sélection PP actuelle.
+- [Méthode de sélection des jours Tempo, note RTE du 18 novembre 2026](https://www.services-rte.com/files/live/sites/services-rte/files/methode_selection_couleurtempo_2026-11-18.pdf).
 - [DATA RTE](https://data.rte-france.com/) : documentation des quatre API ; [éCO2mix](https://www.rte-france.com/donnees-publications/eco2mix-donnees-temps-reel/synthese-donnees) pour les observations.
 - [Open-Meteo](https://open-meteo.com/) : données météo ; [documentation Forecast](https://open-meteo.com/en/docs).
 - SDES : [éolien T3 2026](https://www.statistiques.developpement-durable.gouv.fr/tableau-de-bord-eolien-troisieme-trimestre-2026), [photovoltaïque T3 2026](https://www.statistiques.developpement-durable.gouv.fr/tableau-de-bord-solaire-photovoltaique-troisieme-trimestre-2026). Les poids géographiques du modèle sont des approximations, pas un inventaire officiel des parcs.
 
 ## Limites et perspectives
 
-Les essais historiques effectués pour la V1 ne valident pas la V2 ni le nouveau régime PP. La V2.1 a fait l'objet de tests automatisés et d'un premier essai sur Home Assistant avec de vraies réponses API, mais il reste à mesurer ses performances hors échantillon. Aucun cache persistant ni apprentissage automatique n'est inclus à ce stade. Une API indisponible peut entraîner des prévisions manquantes. Le modèle des blancs, notamment son Z de secours, doit également être amélioré.
+La V2.2 a été validée sur une installation Home Assistant. Les performances hors échantillon et la calibration des probabilités restent à mesurer. Une API indisponible, une matrice absente ou une fenêtre de consommation résiduelle incomplète peuvent laisser des probabilités indisponibles. Le moteur fonctionne sans cache persistant.
 
 À terme : sauvegarde des prévisions, comparaison aux productions observées, calibration par horizon (Brier score, courbes de fiabilité), gestion plus robuste des indisponibilités et éventuellement installation simplifiée via HACS si la stabilité le permet.
 
