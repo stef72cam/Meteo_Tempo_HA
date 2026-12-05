@@ -1,0 +1,711 @@
+{
+  "generated_at": "2026-12-05T14:00:00+01:00",
+  "version": "2.2.0",
+  "J+1": {
+    "date": "2026-12-06",
+    "couleur": "bleu",
+    "modele": "override_RTE",
+    "c_mw": 68000,
+    "gen_mw": 5500,
+    "gen_source": "RTE",
+    "c_net_mw": 62500,
+    "c_net_tempo_mw": 62000,
+    "white_bellman_bonus": null,
+    "white_bellman_bonus_conditional": null,
+    "white_model": "RTE_MATRIX",
+    "white_thresholds": [],
+    "white_probability_conditional": 0.0,
+    "z": null,
+    "z_raw": null,
+    "z_source": null,
+    "T_nat": null,
+    "T_norm": null,
+    "delta_T": null,
+    "meteo_bias": null,
+    "red_remaining": 20,
+    "white_remaining": 33,
+    "blue_remaining": 214,
+    "p_bleu": 1.0,
+    "p_blanc": 0.0,
+    "p_rouge": 0.0,
+    "confidence_score": 5,
+    "confidence_label": "Très forte",
+    "confidence_comment": "Couleur Tempo publiée.",
+    "red_deadline_pressure": null,
+    "pp_updated_at": null,
+    "pp_signal_official": null,
+    "tempo_official": "bleu",
+    "pp_status": "PENDING",
+    "pp_source": "Tempo_proxy",
+    "pp_probability": 0.0,
+    "pp_peak_mw": 73000,
+    "pp_thresholds": [
+      {
+        "pp_used": 2,
+        "weight": 1.0,
+        "threshold_j1_mw": "Infinity",
+        "threshold_j2_mw": "Infinity",
+        "reason": "TEMPO_NON_RED_PP_PROXY",
+        "crosses_j1": false,
+        "crosses_j2": false
+      }
+    ],
+    "pp_early_probability_indicative": null,
+    "pp_reason": "TEMPO_NON_RED_PP_PROXY",
+    "pp_stock_expected_after": 2.0,
+    "expected_remaining": {
+      "rouge": 20.0,
+      "blanc": 33.0,
+      "bleu": 214.0
+    },
+    "stock_uncertain": false,
+    "data_quality": {
+      "gen_profile_dates": [],
+      "gen_rte_hours": 24,
+      "gen_weather_hours": 0,
+      "gen_persistence_hours": 0,
+      "gen_component_sources": {},
+      "hours": 24,
+      "matched_hours": 24,
+      "expected_hours": 24,
+      "tempo_hours": 24,
+      "tempo_expected_hours": 24,
+      "white_net_source": "06h-06h",
+      "probabilities_calibrated": false,
+      "notes": []
+    }
+  },
+  "J+2": {
+    "date": "2026-12-07",
+    "couleur": "rouge",
+    "modele": "PP_OFFICIAL",
+    "c_mw": 66500,
+    "gen_mw": 5900,
+    "gen_source": "RTE",
+    "c_net_mw": 60600,
+    "c_net_tempo_mw": 60200,
+    "white_bellman_bonus": null,
+    "white_bellman_bonus_conditional": null,
+    "white_model": "RTE_MATRIX",
+    "white_thresholds": [],
+    "white_probability_conditional": null,
+    "z": null,
+    "z_raw": null,
+    "z_source": null,
+    "T_nat": null,
+    "T_norm": null,
+    "delta_T": null,
+    "meteo_bias": null,
+    "red_remaining": 19,
+    "white_remaining": 33,
+    "blue_remaining": 214,
+    "p_bleu": 0.0,
+    "p_blanc": 0.0,
+    "p_rouge": 1.0,
+    "confidence_score": 4,
+    "confidence_label": "Forte",
+    "confidence_comment": "Probabilités indicatives, non calibrées.",
+    "red_deadline_pressure": null,
+    "pp_updated_at": "2026-12-05T12:00:00+01:00",
+    "pp_signal_official": true,
+    "tempo_official": null,
+    "pp_status": "PP",
+    "pp_source": "Tempo_proxy",
+    "pp_probability": 1.0,
+    "pp_peak_mw": 71500,
+    "pp_thresholds": [
+      {
+        "pp_used": 2,
+        "weight": 1.0,
+        "threshold_j1_mw": 70000,
+        "threshold_j2_mw": 71000,
+        "reason": "PP_OFFICIAL",
+        "crosses_j1": true,
+        "crosses_j2": true
+      }
+    ],
+    "pp_early_probability_indicative": 0.5792,
+    "pp_reason": "PP_OFFICIAL",
+    "pp_stock_expected_after": 3.0,
+    "expected_remaining": {
+      "rouge": 19.0,
+      "blanc": 33.0,
+      "bleu": 214.0
+    },
+    "stock_uncertain": false,
+    "data_quality": {
+      "gen_profile_dates": [],
+      "gen_rte_hours": 24,
+      "gen_weather_hours": 0,
+      "gen_persistence_hours": 0,
+      "gen_component_sources": {},
+      "hours": 24,
+      "matched_hours": 24,
+      "expected_hours": 24,
+      "tempo_hours": 24,
+      "tempo_expected_hours": 24,
+      "white_net_source": "06h-06h",
+      "probabilities_calibrated": false,
+      "notes": []
+    }
+  },
+  "J+3": {
+    "date": "2026-12-08",
+    "couleur": "blanc",
+    "modele": "modele_interne",
+    "c_mw": 65000,
+    "gen_mw": 6300,
+    "gen_source": "estime_meteo_ENR",
+    "c_net_mw": 58700,
+    "c_net_tempo_mw": 58400,
+    "white_bellman_bonus": null,
+    "white_bellman_bonus_conditional": null,
+    "white_model": "RTE_MATRIX",
+    "white_thresholds": [
+      {
+        "stock_red_white": 52,
+        "threshold_mw": 52760,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 1.0,
+        "p_white_conditional": 0.8726
+      }
+    ],
+    "white_probability_conditional": 0.8726,
+    "z": null,
+    "z_raw": null,
+    "z_source": null,
+    "T_nat": null,
+    "T_norm": null,
+    "delta_T": null,
+    "meteo_bias": null,
+    "red_remaining": 19,
+    "white_remaining": 32,
+    "blue_remaining": 214,
+    "p_bleu": 0.071,
+    "p_blanc": 0.485,
+    "p_rouge": 0.444,
+    "confidence_score": 1,
+    "confidence_label": "Très faible",
+    "confidence_comment": "Probabilités indicatives, non calibrées.",
+    "red_deadline_pressure": null,
+    "pp_updated_at": null,
+    "pp_signal_official": null,
+    "tempo_official": null,
+    "pp_status": "PENDING",
+    "pp_source": "Tempo_proxy",
+    "pp_probability": 0.4439,
+    "pp_peak_mw": 70000,
+    "pp_thresholds": [
+      {
+        "pp_used": 3,
+        "weight": 1.0,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      }
+    ],
+    "pp_early_probability_indicative": null,
+    "pp_reason": "BELLMAN_CALCULATED_THRESHOLD",
+    "pp_stock_expected_after": 3.444,
+    "expected_remaining": {
+      "rouge": 18.556,
+      "blanc": 32.515,
+      "bleu": 213.929
+    },
+    "stock_uncertain": false,
+    "data_quality": {
+      "gen_profile_dates": [],
+      "gen_rte_hours": 0,
+      "gen_weather_hours": 24,
+      "gen_persistence_hours": 0,
+      "gen_component_sources": {},
+      "hours": 24,
+      "matched_hours": 24,
+      "expected_hours": 24,
+      "tempo_hours": 24,
+      "tempo_expected_hours": 24,
+      "white_net_source": "06h-06h",
+      "probabilities_calibrated": false,
+      "notes": [
+        "ENR estimees par modele meteo regional non calibre ; incertitude majoree."
+      ]
+    }
+  },
+  "J+4": {
+    "date": "2026-12-09",
+    "couleur": "blanc",
+    "modele": "modele_interne",
+    "c_mw": 63500,
+    "gen_mw": 6700,
+    "gen_source": "estime_meteo_ENR",
+    "c_net_mw": 56800,
+    "c_net_tempo_mw": 56600,
+    "white_bellman_bonus": null,
+    "white_bellman_bonus_conditional": null,
+    "white_model": "RTE_MATRIX",
+    "white_thresholds": [
+      {
+        "stock_red_white": 52,
+        "threshold_mw": 52760,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.068804,
+        "p_white_conditional": 0.7448
+      },
+      {
+        "stock_red_white": 51,
+        "threshold_mw": 53130,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.931196,
+        "p_white_conditional": 0.7241
+      }
+    ],
+    "white_probability_conditional": 0.7255,
+    "z": null,
+    "z_raw": null,
+    "z_source": null,
+    "T_nat": null,
+    "T_norm": null,
+    "delta_T": null,
+    "meteo_bias": null,
+    "red_remaining": 19,
+    "white_remaining": 31,
+    "blue_remaining": 214,
+    "p_bleu": 0.18,
+    "p_blanc": 0.474,
+    "p_rouge": 0.346,
+    "confidence_score": 1,
+    "confidence_label": "Très faible",
+    "confidence_comment": "Probabilités indicatives, non calibrées.",
+    "red_deadline_pressure": null,
+    "pp_updated_at": null,
+    "pp_signal_official": null,
+    "tempo_official": null,
+    "pp_status": "PENDING",
+    "pp_source": "Tempo_proxy",
+    "pp_probability": 0.346,
+    "pp_peak_mw": 68500,
+    "pp_thresholds": [
+      {
+        "pp_used": 3,
+        "weight": 0.07084,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 3,
+        "weight": 0.485268,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 4,
+        "weight": 0.443892,
+        "threshold_j1_mw": 71500,
+        "threshold_j2_mw": 72500,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      }
+    ],
+    "pp_early_probability_indicative": null,
+    "pp_reason": "BELLMAN_CALCULATED_THRESHOLD",
+    "pp_stock_expected_after": 3.79,
+    "expected_remaining": {
+      "rouge": 18.21,
+      "blanc": 32.04,
+      "bleu": 213.75
+    },
+    "stock_uncertain": false,
+    "data_quality": {
+      "gen_profile_dates": [],
+      "gen_rte_hours": 0,
+      "gen_weather_hours": 24,
+      "gen_persistence_hours": 0,
+      "gen_component_sources": {},
+      "hours": 24,
+      "matched_hours": 24,
+      "expected_hours": 24,
+      "tempo_hours": 24,
+      "tempo_expected_hours": 24,
+      "white_net_source": "06h-06h",
+      "probabilities_calibrated": false,
+      "notes": [
+        "ENR estimees par modele meteo regional non calibre ; incertitude majoree."
+      ]
+    }
+  },
+  "J+5": {
+    "date": "2026-12-10",
+    "couleur": "blanc",
+    "modele": "modele_interne",
+    "c_mw": 62000,
+    "gen_mw": 7100,
+    "gen_source": "estime_meteo_ENR",
+    "c_net_mw": 54900,
+    "c_net_tempo_mw": 54800,
+    "white_bellman_bonus": null,
+    "white_bellman_bonus_conditional": null,
+    "white_model": "RTE_MATRIX",
+    "white_thresholds": [
+      {
+        "stock_red_white": 52,
+        "threshold_mw": 52760,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.011046,
+        "p_white_conditional": 0.626
+      },
+      {
+        "stock_red_white": 51,
+        "threshold_mw": 53130,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.224071,
+        "p_white_conditional": 0.6037
+      },
+      {
+        "stock_red_white": 50,
+        "threshold_mw": 53500,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.764883,
+        "p_white_conditional": 0.5811
+      }
+    ],
+    "white_probability_conditional": 0.5867,
+    "z": null,
+    "z_raw": null,
+    "z_source": null,
+    "T_nat": null,
+    "T_norm": null,
+    "delta_T": null,
+    "meteo_bias": null,
+    "red_remaining": 19,
+    "white_remaining": 30,
+    "blue_remaining": 214,
+    "p_bleu": 0.3,
+    "p_blanc": 0.425,
+    "p_rouge": 0.275,
+    "confidence_score": 1,
+    "confidence_label": "Très faible",
+    "confidence_comment": "Probabilités indicatives, non calibrées.",
+    "red_deadline_pressure": null,
+    "pp_updated_at": null,
+    "pp_signal_official": null,
+    "tempo_official": null,
+    "pp_status": "PENDING",
+    "pp_source": "Tempo_proxy",
+    "pp_probability": 0.2747,
+    "pp_peak_mw": 67000,
+    "pp_thresholds": [
+      {
+        "pp_used": 3,
+        "weight": 0.011481,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 3,
+        "weight": 0.118568,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 4,
+        "weight": 0.108834,
+        "threshold_j1_mw": 71500,
+        "threshold_j2_mw": 72500,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 3,
+        "weight": 0.223172,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 4,
+        "weight": 0.394796,
+        "threshold_j1_mw": 71500,
+        "threshold_j2_mw": 72500,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 5,
+        "weight": 0.14315,
+        "threshold_j1_mw": 72250,
+        "threshold_j2_mw": 73250,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      }
+    ],
+    "pp_early_probability_indicative": null,
+    "pp_reason": "BELLMAN_CALCULATED_THRESHOLD",
+    "pp_stock_expected_after": 4.065,
+    "expected_remaining": {
+      "rouge": 17.935,
+      "blanc": 31.615,
+      "bleu": 213.45
+    },
+    "stock_uncertain": false,
+    "data_quality": {
+      "gen_profile_dates": [],
+      "gen_rte_hours": 0,
+      "gen_weather_hours": 24,
+      "gen_persistence_hours": 0,
+      "gen_component_sources": {},
+      "hours": 24,
+      "matched_hours": 24,
+      "expected_hours": 24,
+      "tempo_hours": 24,
+      "tempo_expected_hours": 24,
+      "white_net_source": "06h-06h",
+      "probabilities_calibrated": false,
+      "notes": [
+        "ENR estimees par modele meteo regional non calibre ; incertitude majoree."
+      ]
+    }
+  },
+  "J+6": {
+    "date": "2026-12-11",
+    "couleur": "bleu",
+    "modele": "modele_interne",
+    "c_mw": 60500,
+    "gen_mw": 7500,
+    "gen_source": "estime_meteo_ENR",
+    "c_net_mw": 53000,
+    "c_net_tempo_mw": 53000,
+    "white_bellman_bonus": null,
+    "white_bellman_bonus_conditional": null,
+    "white_model": "RTE_MATRIX",
+    "white_thresholds": [
+      {
+        "stock_red_white": 52,
+        "threshold_mw": 52760,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.002857,
+        "p_white_conditional": 0.514
+      },
+      {
+        "stock_red_white": 51,
+        "threshold_mw": 53130,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.070818,
+        "p_white_conditional": 0.4924
+      },
+      {
+        "stock_red_white": 50,
+        "threshold_mw": 53500,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.390153,
+        "p_white_conditional": 0.4709
+      },
+      {
+        "stock_red_white": 49,
+        "threshold_mw": 53870,
+        "reason": "WHITE_RTE_THRESHOLD",
+        "weight": 0.536171,
+        "p_white_conditional": 0.4495
+      }
+    ],
+    "white_probability_conditional": 0.4611,
+    "z": null,
+    "z_raw": null,
+    "z_source": null,
+    "T_nat": null,
+    "T_norm": null,
+    "delta_T": null,
+    "meteo_bias": null,
+    "red_remaining": 19,
+    "white_remaining": 30,
+    "blue_remaining": 213,
+    "p_bleu": 0.421,
+    "p_blanc": 0.36,
+    "p_rouge": 0.219,
+    "confidence_score": 1,
+    "confidence_label": "Très faible",
+    "confidence_comment": "Probabilités indicatives, non calibrées.",
+    "red_deadline_pressure": null,
+    "pp_updated_at": null,
+    "pp_signal_official": null,
+    "tempo_official": null,
+    "pp_status": "PENDING",
+    "pp_source": "Tempo_proxy",
+    "pp_probability": 0.2184,
+    "pp_peak_mw": 65500,
+    "pp_thresholds": [
+      {
+        "pp_used": 3,
+        "weight": 0.002996,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 3,
+        "weight": 0.037805,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 4,
+        "weight": 0.035082,
+        "threshold_j1_mw": 71500,
+        "threshold_j2_mw": 72500,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 3,
+        "weight": 0.115193,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 4,
+        "weight": 0.205207,
+        "threshold_j1_mw": 71500,
+        "threshold_j2_mw": 72500,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 5,
+        "weight": 0.074989,
+        "threshold_j1_mw": 72250,
+        "threshold_j2_mw": 73250,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 3,
+        "weight": 0.090502,
+        "threshold_j1_mw": 70750,
+        "threshold_j2_mw": 71750,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 4,
+        "weight": 0.235592,
+        "threshold_j1_mw": 71500,
+        "threshold_j2_mw": 72500,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 5,
+        "weight": 0.169129,
+        "threshold_j1_mw": 72250,
+        "threshold_j2_mw": 73250,
+        "reason": "BELLMAN_CALCULATED_THRESHOLD",
+        "crosses_j1": false,
+        "crosses_j2": false
+      },
+      {
+        "pp_used": 6,
+        "weight": 0.033506,
+        "threshold_j1_mw": 73000,
+        "threshold_j2_mw": 74000,
+        "reason": "RESERVED_PP_CAP",
+        "crosses_j1": false,
+        "crosses_j2": false
+      }
+    ],
+    "pp_early_probability_indicative": null,
+    "pp_reason": "BELLMAN_CALCULATED_THRESHOLD",
+    "pp_stock_expected_after": 4.283,
+    "expected_remaining": {
+      "rouge": 17.717,
+      "blanc": 31.254,
+      "bleu": 213.029
+    },
+    "stock_uncertain": false,
+    "data_quality": {
+      "gen_profile_dates": [],
+      "gen_rte_hours": 0,
+      "gen_weather_hours": 24,
+      "gen_persistence_hours": 0,
+      "gen_component_sources": {},
+      "hours": 24,
+      "matched_hours": 24,
+      "expected_hours": 24,
+      "tempo_hours": 24,
+      "tempo_expected_hours": 24,
+      "white_net_source": "06h-06h",
+      "probabilities_calibrated": false,
+      "notes": [
+        "ENR estimees par modele meteo regional non calibre ; incertitude majoree."
+      ]
+    }
+  },
+  "diagnostics": {
+    "warnings": [
+      "Somme des stocks Tempo (268) différente des jours après aujourd’hui (269) : vérifier si le capteur inclut aujourd’hui ou demain.",
+      "Historique PP incomplet : stock PP estimé à partir du stock Tempo."
+    ],
+    "matrices_loaded": [
+      "2627_j1",
+      "2627_j2"
+    ],
+    "white_matrices_loaded": [
+      "2627"
+    ],
+    "probabilities_calibrated": false,
+    "enr_model": {
+      "enabled": true,
+      "land_points": 20,
+      "sea_points": 6,
+      "capacity_mw": {
+        "WIND_ONSHORE": 24500.0,
+        "WIND_OFFSHORE": 2300.0,
+        "SOLAR": 34300.0
+      },
+      "weather_hours_by_component": {
+        "WIND_ONSHORE": 96,
+        "WIND_OFFSHORE": 96,
+        "SOLAR": 96
+      },
+      "calibrated": false
+    },
+    "tempo_stock_source": "HA_end_today",
+    "tempo_stock_at_end_today": {
+      "rouge": 20,
+      "blanc": 33,
+      "bleu": 215
+    }
+  },
+  "error": null
+}
